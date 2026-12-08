@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>M3 Karteikarten</title>
+<meta name="claude:search" content="Digitale Karteikarten zum Lernen für eine Klausur im Modul Gesellschaft, Ökonomie und Sozialstaat. Man tippt eine Karte an, um die Antwort zu sehen, wischt zur nächsten und markiert, was man schon kann. Schaubild-Karten zeigen auf der Rückseite die Grafik aus der Vorlesung zum Vergrößern. Sieht aus wie ein Stapel linierter Karteikarten. Auch Lernkarten, Flashcards oder Abfragekarten.">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="M3 Karten">
+<meta name="theme-color" content="#1f4d3f">
+<style>
+/* VOICE: ruhig, konzentriert – ein Lernwerkzeug, das man in der Bahn benutzt
+   IDEA: ein Stapel linierter Karteikarten (rote Kopflinie, blaue Linien)
+   PICTURE: die Karte selbst, groß, mittig, antippen zum Umdrehen
+   COLOUR and TYPE: Tafelgrün als Grund, weiße Karte, Rot-Akzent; Figtree
+   LAYOUT: schmale Kopfleiste mit Filter, Karte füllt den Bildschirm, Knöpfe unten */
+:root{color-scheme:light dark;--bg:light-dark(#1f4d3f,#0f231d);--card:light-dark(#fffdf8,#1b1f1e);--ink:light-dark(#1a1a1a,#ecebe6);--soft:light-dark(#5d6461,#9aa39f);--line:light-dark(#cfe0f2,#2a3a48);--red:#e0463a;--bar:light-dark(#ffffff,#e9ece9);--barink:light-dark(#1f4d3f,#0f231d);--warn:#f2b632;--ok:#3fbf7f}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 -apple-system,system-ui,'Segoe UI',Roboto,sans-serif;overflow:hidden;display:flex;flex-direction:column;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+button,select{font:inherit;color:inherit}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.top{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:12px 14px 6px;color:#fff}
+.top h1{font-size:18px;font-weight:800;margin:0;flex:1 1 auto;letter-spacing:.01em}
+.top select,.top .chip{min-height:40px;border-radius:20px;border:0;padding:0 14px;background:rgba(255,255,255,.14);color:#fff}
+.top select option{color:#111}
+.chip[aria-pressed=true]{background:#fff;color:var(--barink)}
+.prog{display:flex;align-items:center;gap:10px;padding:2px 16px 8px;color:rgba(255,255,255,.85);font-size:13px}
+.prog .track{flex:1;height:6px;border-radius:3px;background:rgba(255,255,255,.18);overflow:hidden}
+.prog .fill{height:100%;background:var(--ok);width:0;transition:width .3s}
+</style>
+<header class="top">
+  <h1>M3 Karteikarten</h1>
+  <select id="fs" aria-label="Foliensatz wählen"></select>
+  <button class="chip" id="onlyOpen" aria-pressed="false">Nur offene</button>
+  <button class="chip" id="mix">Mischen</button>
+</header>
+<div class="prog"><span id="pos">–</span><div class="track"><div class="fill" id="fill"></div></div><span id="known">0 gekonnt</span></div>
+
+<style>
+.deck{flex:1;display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;overscroll-behavior-x:contain}
+.deck::-webkit-scrollbar{display:none}
+.slot{flex:0 0 100%;scroll-snap-align:center;padding:6px 16px 10px;display:flex;perspective:1400px}
+.card{position:relative;flex:1;max-width:620px;margin:0 auto;cursor:pointer;transform-style:preserve-3d;transition:transform .45s cubic-bezier(.3,.7,.3,1)}
+.card.flip{transform:rotateY(180deg)}
+.face{position:absolute;inset:0;backface-visibility:hidden;-webkit-backface-visibility:hidden;background:var(--card);border-radius:14px;box-shadow:0 14px 30px rgba(0,0,0,.28),0 2px 0 rgba(0,0,0,.08);display:flex;flex-direction:column;overflow:hidden}
+.face.back{transform:rotateY(180deg)}
+.head{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:12px 18px 8px;border-bottom:2px solid var(--red);font-size:13px;color:var(--soft)}
+.tag{display:inline-block;padding:2px 9px;border-radius:10px;font-weight:700;font-size:12px}
+.tag.w{background:var(--warn);color:#3a2a00}.tag.b{background:var(--line);color:var(--ink)}.tag.k{background:var(--ok);color:#06331c}
+.body{flex:1;overflow-y:auto;padding:14px 18px 18px;background-image:repeating-linear-gradient(to bottom,transparent 0 27px,var(--line) 27px 28px);background-attachment:local;line-height:28px}
+.front .body{display:flex;align-items:center}
+.q{font-size:clamp(20px,5.4vw,26px);font-weight:800;line-height:1.3;text-wrap:balance;margin:0}
+.a{font-size:16px;margin:0}
+.a p{margin:0 0 6px}.a ul{margin:0 0 6px;padding-left:20px}
+.a em{color:var(--soft)}
+.hint{padding:0 18px 12px;font-size:12px;color:var(--soft);text-align:center}
+.empty{flex:1;display:grid;place-items:center;color:#fff;text-align:center;padding:30px}
+.pic{margin:0 0 12px;background:#fff;border-radius:8px;padding:6px;border:1px solid var(--line);line-height:1.3}
+.pic img{display:block;width:100%;height:auto;max-height:42vh;object-fit:contain;cursor:zoom-in}
+.pic figcaption{font-size:12px;color:#6b716e;text-align:center;padding-top:4px}
+.zoom{position:fixed;inset:0;z-index:9;background:rgba(0,0,0,.9);display:flex;align-items:center;justify-content:center;padding:max(16px,env(safe-area-inset-top)) 10px;overflow:auto}
+.zoom[hidden]{display:none}
+.zoom img{max-width:none;width:min(100%,1100px);height:auto;background:#fff;border-radius:6px}
+.zoom span{position:fixed;top:max(12px,env(safe-area-inset-top));right:14px;color:#fff;font-size:14px;background:rgba(255,255,255,.18);padding:8px 14px;border-radius:18px}
+</style>
+<main class="deck" id="deck" aria-live="polite"></main>
+<div class="zoom" id="zoom" hidden><img alt="Schaubild vergrößert"><span>Schließen ✕</span></div>
+
+<style>
+.bar{display:grid;grid-template-columns:52px 1fr 1fr 52px;gap:8px;padding:8px 14px 14px}
+.bar button{min-height:50px;border-radius:14px;border:0;font-weight:700;background:var(--bar);color:var(--barink)}
+.bar .no{background:rgba(255,255,255,.14);color:#fff}
+.bar .yes{background:var(--ok);color:#06331c}
+.bar button:focus-visible,.top button:focus-visible,.top select:focus-visible{outline:3px solid #fff;outline-offset:2px}
+</style>
+<nav class="bar">
+  <button id="prev" aria-label="Vorherige Karte">‹</button>
+  <button class="no" id="again">Nochmal</button>
+  <button class="yes" id="got">Kann ich ✓</button>
+  <button id="next" aria-label="Nächste Karte">›</button>
+</nav>
+
+<script>
+{
+const C=[
+// [Foliensatz, Frage, Antwort, Flags: w=nicht auf Folien, b=Schaubild]
+["1 & 2","Wie lässt sich Soziologie definieren?","Nach <b>Max Weber</b>: eine Wissenschaft, die <b>soziales Handeln deutend verstehen</b> und dadurch in seinem Ablauf und seinen Wirkungen <b>ursächlich erklären</b> will.\nAllgemein: Lehre von der Gesellschaft; erforscht theoretisch und empirisch das soziale Verhalten der Menschen (geht auf Auguste Comte zurück)."],
+["1 & 2","Wer stellte soziales Handeln als Erster in den Mittelpunkt der Soziologie?","<b>Max Weber</b> (1864–1920)."],
+["1 & 2","Wie nennt Dahrendorf quasiobjektive, vom Einzelnen unabhängige Komplexe von Verhaltensvorschriften?","<b>Soziale Rollen</b> (Rollentheorie, homo sociologicus)."],
+["1 & 2","Was besagen Durkheims Regeln der soziologischen Methode?","<b>„Soziales soll mit Sozialem erklärt werden“</b> → Makro-Makro-Erklärung.\nDiese sind unvollständig: Es fehlt ein Mikromodell der individuellen Handlungen (Handlungstheorie)."],
+["1 & 2","Wie lassen sich soziale Normen definieren?","Regelungen des sittlichen oder konventionellen Verhaltens, die innerhalb einer gesellschaftlichen Gruppe gelten (Sitten, Gebräuche, Verbote, Gesetze).\nSoziologisch: <b>Verhaltenserwartungen</b> mit unterschiedlicher Verbindlichkeit (<b>Kann, Soll, Muss</b>). Schützen Werte, entlasten den Einzelnen."],
+["1 & 2","Wie erklärt die funktionalistische Theorie soziale Ungleichheit?","<b>Davis/Moore (1945):</b>\n• Positionen sind unterschiedlich wichtig für die Gesellschaft\n• auf die wichtigsten sollen die Talentiertesten\n• Talent ist knapp, Ausbildung anstrengend → hohe Belohnungen nötig\n→ Ungleichheit ist eine <b>funktionale Notwendigkeit</b>."],
+["1 & 2","Wodurch entsteht soziale Ungleichheit nach Adam Smith?","Markttheoretisch: Belohnung richtet sich nach <b>Angebot und Nachfrage</b> (Knappheit bestimmt Löhne und Preise).\nUngleichheit durch:\n1. <b>unterschiedliche Produktivität</b> (Begabung, Bildung, Motivation)\n2. <b>soziale Schließung</b> (institutionelle Barrieren, Diskriminierung)"],
+["1 & 2","Worauf führen Acemoglu und Robinson unterschiedlichen Wohlstand in Nationen in erster Linie zurück?","Nicht auf den Folien.\n<em>Lückenfüller: auf Institutionen (inklusive vs. extraktive).</em>\nS03 nennt für Manchester: „Institutionen: etablierte Eigentumsrechte und Patentwesen“.","w"],
+["1 & 2","Schaubild: Colemans Badewanne","<b>Makro oben:</b> Soziale Struktur 1 → Soziale Struktur 2\n<b>Mikro unten:</b> Opportunitätsstruktur & Präferenzen des Individuums → Individuelles Handeln\n<b>Pfeile:</b> (1) Brückenhypothese ↘ (2) Handlungstheorie → (3) Aggregation ↗\nMikrofundierung statt bloßer Makro-Makro-Erklärung (Durkheim); methodologischer Individualismus.\nBeispiel: protestantische Lehre → Werte → wirtschaftliches Verhalten → Kapitalismus.","b"],
+["3 & 4","Was versteht man unter dem sekundären Wirtschaftssektor?","Den <b>Industriesektor</b> (industrielle Produktion).\nIndustrialisierung = Wandel vom primären (Landwirtschaft) zum sekundären Sektor; 1907 arbeiteten dort ca. 40 % der Erwerbstätigen."],
+["3 & 4","Wer stellte die These auf: Bevölkerung wächst geometrisch, Nahrung arithmetisch – also immer weniger zu essen?","<b>Thomas R. Malthus</b> (Malthus-These, 1798)."],
+["3 & 4","Nennen Sie einen wesentlichen Grund, warum die industrielle Revolution in Deutschland verspätet begann.","Deutschland war <b>politisch und wirtschaftlich zersplittert</b> (Kleinstaaten, Karte um 1789).\nEinheitlicher Markt erst mit dem Zollverein 1834, erste Eisenbahn 1835, Reichsgründung und einheitliche Währung erst 1871; Revolution 1848 gescheitert.\n<em>Auf der Folie nur über Karte und Daten dargestellt.</em>"],
+["3 & 4","Nennen Sie einen wesentlichen Push-Faktor für die Binnenmigration zur Zeit der industriellen Revolution.","Die <b>Lebensgrundlage in übervölkerten Agrarregionen</b> war nicht mehr sicherzustellen.\n(Pull-Faktor: Industriezentren wie Ruhrgebiet, Berlin, Rhein-Main.)"],
+["3 & 4","Was war die vorherrschende Wirtschaftsordnung zur Zeit des Absolutismus?","<b>Merkantilismus</b> (Frankreich, Colbert).\nZiel: Wohlstand des Herrschers. Mittel: Edelmetalle, Manufakturen fördern, Bevölkerungswachstum fördern."],
+["3 & 4","Schaubild: Driving Game – Notwendigkeit von Ordnungen","<b>Matrix (A / B):</b>\nrechts/rechts = 1/1 · links/links = 1/1\nrechts/links = −5/−5 · links/rechts = −5/−5\nZiel: beide auf derselben Seite. <b>Zwei Nash-Gleichgewichte</b>, keine dominante Strategie.\nGleichzeitige Wahl ohne Wissen über den anderen → Zusammenstoß droht = <b>Koordinationsproblem</b>.\nEine Ordnung (Verkehrsregel) löst es. Ordnung schränkt Freiheit ein, ohne Ordnung herrscht Anarchie.","b"],
+["5 & 6","Wer ist der erste prominente Autor zum Wirtschaftsliberalismus?","<b>Adam Smith</b> – „The Wealth of Nations“ (1776)."],
+["5 & 6","Welche zwei Elemente charakterisieren eine Marktwirtschaft?","<b>Tausch</b> (zwischen den Marktseiten) und <b>Wettbewerb</b> (innerhalb einer Marktseite)."],
+["5 & 6","Was dient in der Ökonomie als Signal der Knappheit auf einem Wettbewerbsmarkt?","Der <b>Preis</b>."],
+["5 & 6","Nennen Sie zwei zentrale Annahmen des homo oeconomicus.","Zwei aus: <b>Nutzenmaximierung</b>, <b>Rationalität</b>, Optimierung, feststehende Präferenzen, vollständige Informationen."],
+["5 & 6","Wie definiert man Opportunitätskosten?","Der <b>entgangene Nutzen</b> – das, was man aufgeben muss, um etwas anderes dafür zu erhalten."],
+["5 & 6","Wie gehen Märkte mit dem Egoismus einzelner Personen um?","Die <b>unsichtbare Hand</b> (Smith) verwandelt über Wettbewerb und Preisbildung den Egoismus des Einzelnen in <b>wachsenden Wohlstand für die Allgemeinheit</b>."],
+["5 & 6","Was sind die wesentlichen Nachteile einer Marktwirtschaft?","Keine Liste auf den Folien – zusammengesetzt:\n• <b>Marktversagen</b>: natürliche Monopole, öffentliche Güter, externe Effekte (S09)\n• ungleiche Primärverteilung → <b>soziale Ungleichheit</b> (S09)\n• Konzentration von Kapital, Ausbeutung (Marx, S03/S08)\n• Armutsrisiko ohne soziale Sicherung (S09)","w"],
+["5 & 6","Schaubild: Reaktion des Wettbewerbsmarktes bei Änderung der Präferenzen","Preis (y) / Menge (x), Angebot S steigend, Nachfrage D fallend, Gleichgewicht P1.\nNachfrage verschiebt sich <b>nach rechts: D → D'</b>.\nBei P1: nachgefragt Q1,D > angeboten Q1,S → <b>Mangel</b>.\nPreis steigt als Knappheitssignal → Anbieter weiten aus → neues Gleichgewicht bei <b>P2 und Q2</b> (beide höher).","b"],
+["7 & 8","Welche Arten von Wohlbefinden unterscheidet Lindenberg?","<b>Physisches</b> und <b>soziales Wohlbefinden</b> (soziale Anerkennung/Status)."],
+["7 & 8","Was sind Korrelate sozialer Ungleichheit?","<b>Askriptive Merkmale</b>, die mit mehr oder weniger Zwischengütern verbunden sind:\n• Herkunft (sozial/regional)\n• physische Unterschiede (Alter, Geschlecht, Ethnizität)"],
+["7 & 8","Nennen Sie die drei Dimensionen sozialer Gerechtigkeit.","<b>Chancengerechtigkeit</b>, <b>Verfahrensgerechtigkeit</b>, <b>Ergebnisgerechtigkeit</b>."],
+["7 & 8","Wer postulierte: Ungleichheit nur zulässig, wenn sie auch den am wenigsten Begüterten nützt und Ämter allen nach fairer Chancengleichheit offenstehen?","<b>John Rawls</b>."],
+["7 & 8","Welche zwei Klassen sieht Karl Marx nach der industriellen Revolution im Kampf miteinander?","<b>Bourgeoisie</b> und <b>Proletariat</b>."],
+["7 & 8","Was ist laut Karl Marx der Mehrwert?","Arbeiter bekommen nur so viel Lohn, wie zur <b>Reproduktion ihrer Arbeitskraft</b> nötig ist.\nBeim Verkauf erhält der Kapitalist mehr, als er für Produktionsmittel und Lohn aufwendet – diese <b>Differenz</b> ist der Mehrwert; er geht in die Kasse des Kapitalisten."],
+["7 & 8","Schaubild: Theorie sozialer Produktionsfunktionen","<b>Oben:</b> Physisches & Soziales Wohlbefinden\n<b>Primäre Zwischengüter:</b> Gesundheit, materieller Lebensstandard, soziale Beziehungen\n<b>Sekundäre:</b> Vermögen, Einkommen, Beruf, Bildung\nPfeile: Bildung → Beruf → Einkommen → Vermögen / Lebensstandard; Beruf → Gesundheit & soziale Beziehungen; Gesundheit → physisch; Lebensstandard → beide; Beziehungen → sozial.\nPrimäre = universelle Mittel; sekundäre = gesellschaftlich bedingt, wirken nur indirekt. Zwischengüter = Dimensionen sozialer Ungleichheit.","b"],
+["9 & 10","Was ist die Kernidee des ordoliberalen Leitbildes?","Verbindung von <b>Freiheit und Ordnung</b>: freier Wettbewerb in einem Ordnungsrahmen.\nStaatliche Planung des <b>Rahmens: ja</b> – Lenkung des <b>Wirtschaftsprozesses: nein</b>. (Eucken, Böhm, Röpke)"],
+["9 & 10","Was ist das erste und wichtigste Prinzip von Euckens acht Prinzipien der Wettbewerbsordnung?","Ein <b>funktionsfähiges (Wettbewerbs-)Marktpreissystem</b>."],
+["9 & 10","Welche Vermögensverteilung charakterisiert die soziale Marktwirtschaft?","Eine <b>sehr ungleiche</b>: reichste 10 % besitzen <b>63,2 %</b>, das reichste Prozent 31,6 %, die untere Hälfte nur <b>2,6 %</b>.\n<em>Aus der Ver.di-Grafik in S10.</em>"],
+["9 & 10","Wie lässt sich Diskriminierung definieren?","Die <b>Verletzung des legitimen Zuweisungsprinzips</b> (z. B. Ungleichbehandlung bei gleicher Leistung)."],
+["9 & 10","Welche drei Arten von Klassen unterscheidet Max Weber?","<b>Besitzklasse</b>, <b>Erwerbsklasse</b>, <b>soziale Klasse</b>."],
+["9 & 10","Wo haben Klasse und Schicht in ihrer Definition Gemeinsamkeiten?","1. Ähnliche Lagen: Stellung zu Produktionsmitteln, Besitz/Einkommen, Berufe/Qualifikationen\n2. Typische Prägungen von Denken, Mentalität, Werten (Klassenbewusstsein, Schichtmentalität)\n3. Typische Lebenschancen und Lebensrisiken"],
+["9 & 10","Schaubild: Zwiebelmodell der sozialen Schichtung","Bolte, ca. 1965. Zwiebelform, unten-mittig am breitesten:\nOberschicht 2 % · obere Mitte 5 % · mittlere Mitte 14 % · untere Mitte 29 % · unterste Mitte/oberes Unten 29 % · Unten 17 % · sozial Verachtete 4 %\n→ <b>Mittelschicht 77 %</b>.\nBeruht auf beruflicher Position. Kritik: große Unterschiede innerhalb der Schichten. Vgl. Hausmodell (Dahrendorf).","b"],
+["11 & 12","Mit welcher Einteilung differenziert das Sinus-Institut Klassen und Schichten weiter aus?","<b>Sinus-Milieus</b>: „Gruppen Gleichgesinnter“ mit ähnlicher Lebensauffassung und Wertehaltung; derzeit 10 Milieus, eingeordnet nach <b>sozialer Lage</b> und <b>Grundorientierung</b> (Tradition – Modernisierung – Neuorientierung)."],
+["11 & 12","Was versteht Bourdieu unter sozialem Kapital?","<b>Beziehungen und Netzwerke</b>; institutionalisiert durch Titel (Adels-/Amtstitel) oder kollektive Muster (Berufsstand, Profession)."],
+["11 & 12","Welche Analyse zergliedert die „Gesellschaft“ in ihre Elemente und Teilbereiche und untersucht deren Wechselbeziehungen?","Die <b>Sozialstrukturanalyse</b> (Geißler)."],
+["11 & 12","Was versteht man unter einer sozialen Lage?","Eine <b>Bevölkerungsgruppe</b>, deren Lebensbedingungen durch eine bestimmte <b>Bedingungskonstellation</b> geprägt sind – z. B. Studierende, Facharbeiter*innen, Arbeitslose, Rentner*innen, Alleinerziehende."],
+["11 & 12","Schaubild: Bourdieu – Kapitalzugang und Habitus","Mitte: <b>Habitus und Lebensstil</b>; rundherum vier Kapitalsorten mit Pfeilen zur Mitte:\n• <b>ökonomisch</b>: Geld, Eigentumsrechte\n• <b>sozial</b>: Beziehungen, Netzwerke, Titel\n• <b>kulturell</b>: Wissen, Kulturgüter, Bildungstitel\n• <b>symbolisch</b>: soziale Wahrnehmung der anderen Kapitalsorten (Prestige)\nZugang zu Kapital prägt Habitus und Lebensstil; Grundlage der Milieu-Ansätze.","b"],
+["13","Wie wird der unbereinigte Gender Pay Gap berechnet?","(Ø Bruttostundenlohn Männer − Ø Bruttostundenlohn Frauen) ÷ Ø Bruttostundenlohn Männer × 100\nBeispiel 2019: (22,16 − 17,72) ÷ 22,16 × 100 = <b>20 %</b>"],
+["13","Welche Faktoren werden beim bereinigten Gender Pay Gap berücksichtigt?","Bildung & Berufserfahrung, Beschäftigungsumfang, Beruf & Branche, Führungs- & Qualifikationsanspruch, sonstige Faktoren.\n(2014: unbereinigt 22,3 % → bereinigt 5,8 %)"],
+["14 & 15","Was versteht man unter Humankapital?","<b>Bildung als Produktionsfaktor</b> (Gary S. Becker, 1964): Bildung liefert Wissen → steigert Produktivität → bessere Jobs, höhere Löhne (<b>Bildungsrendite</b>)."],
+["14 & 15","Wieso benötigt man die Signalwirkung von Bildungszertifikaten?","Folie: nur „Bildungszertifikate als Signal“.\n<em>Lückenfüller: Arbeitgeber können die Leistungsfähigkeit nicht direkt sehen – das Zertifikat signalisiert sie.</em>","w"],
+["14 & 15","Wieso kann es bei Bildungsabschlüssen zu einem Rat Race kommen?","Weil Zertifikate als Signal dienen, entsteht ein <b>Wettbewerb um die höchsten Abschlüsse</b> („signaling“/„rat race“)."],
+["14 & 15","Was ist der Mismatch auf dem Ausbildungsmarkt?","Es gibt <b>gleichzeitig unbesetzte Ausbildungsstellen und unversorgte Bewerbende</b> (2021: ca. 63.000 unbesetzte Stellen, ca. 25.000 unversorgte Bewerbende)."],
+["14 & 15","Welche zwei Effekte der Bildungsungleichheit unterscheidet Boudon (1974)?","<b>Primäre Effekte</b>: Leistungsunterschiede\n<b>Sekundäre Effekte</b>: Benachteiligung bei gleicher Leistung (Lehrerbewertung, Bildungsentscheidung der Eltern)"],
+["14 & 15","Schaubild: Humankapitaltheorie nach Becker","Lohn (y) über Alter (x): Abitur – BA-Abschluss – Rente.\nLinie „Lohn mit Abitur“. Im Studium darunter („BAföG“) → Fläche <b>R1</b> = Kosten (Aufwand, Anstrengung, <b>Opportunitätskosten</b>).\nNach BA-Abschluss „Lohn mit BA“ darüber bis zur Rente → Fläche <b>R2</b> = Nutzen.\nJeder optimiert seine Investition; lohnt sich, wenn <b>R2 > R1</b>.","b"],
+["16","Welche beiden Prinzipien des Sozialstaates existieren neben den universellen Leistungen?","<b>Fürsorgeprinzip</b> und <b>Versicherungsprinzip</b>."],
+["16","Was ist das Fürsorgeprinzip des deutschen Sozialstaates?","Leistungen <b>unabhängig von vorherigen Einzahlungen</b> an Menschen mit gesetzlich anerkanntem <b>Unterstützungsbedarf</b> (Bedarfsprüfung). Beispiel: Bürgergeld."],
+["16","Welchen Grundsätzen folgt die deutsche Sozialhilfe?","<b>Individuelle Hilfe</b>, <b>Befähigung zur Selbsthilfe</b>, <b>Nachrangigkeit</b>."],
+["16","Wie hoch ist im Grundsatz der Arbeitgeberanteil zur Arbeitslosenversicherung?","Die <b>Hälfte</b> (paritätisch): 1,3 % von 2,6 % des Bruttoarbeitsentgelts (2025)."],
+["16","Welche Gruppen sind nicht in der gesetzlichen Sozialversicherung?","<b>Selbstständige</b> und <b>Beamte</b>."],
+["16","Welches Problem macht eine Versicherungspflicht in der Krankenversicherung notwendig?","Nicht auf den Folien (nur die Frage nach der Motivation).\n<em>Lückenfüller: adverse Selektion – ohne Pflicht versichern sich vor allem hohe Risiken, Gesunde bleiben draußen, Beiträge steigen.</em>","w"],
+["16","Schaubild: Die fünf Säulen der sozialen Sicherung","Tempel mit fünf Säulen:\nKranken- (1883) · Renten- (1889) · Unfall- (1884) · Arbeitslosen- (1927) · Pflegeversicherung (1995)\nVersicherungsprinzip: Ansprüche nach Einzahlungen. Paritätisch 50/50, Unfall nur Arbeitgeber; Beitragsbemessungsgrenze.\n2025: KV 14,6 % (+ Ø 2,5 %), PV 3,6 %, RV 18,6 %, AV 2,6 %. Nicht drin: Selbstständige, Beamte.","b"],
+["17","Wieso ist eine Versicherungspflicht für die Rentenversicherung sinnvoll?","Nicht auf den Folien.\n<em>Lückenfüller: Viele würden sonst zu wenig vorsorgen und im Alter auf die Allgemeinheit angewiesen sein; das Umlageverfahren braucht alle Beitragszahler.</em>","w"],
+["17","Welches Risiko versichert die Rentenversicherung?","Vor allem das <b>Alter</b> (Einkommensausfall), dazu Erwerbsminderung und Tod (Hinterbliebenenrenten)."],
+["17","Wie lautet die Rentenformel zur Berechnung der monatlichen Rente?","<b>Entgeltpunkte × Zugangsfaktor × Rentenartfaktor × aktueller Rentenwert</b>\nRentenwert 2025: 40,79 €. Zugangsfaktor normal 1 (−0,003/Monat früher, +0,005/Monat später). Altersrente: Rentenartfaktor 1."],
+["17","Welches Finanzierungsverfahren hat die gesetzliche Rentenversicherung?","Das <b>Umlageverfahren</b>.\n<em>Folie nennt Umlage- und Kapitaldeckungsverfahren; „Herausforderung Altersstruktur“ zeigt: Beitragszahler finanzieren laufende Renten.</em>"],
+["17","Schaubild: Die vier Schichten der Alterssicherung in Deutschland","Spalten: Beamte | Arbeiter & Angestellte | Selbstständige\n1. <b>Gesetzliche Systeme</b>: Beamtenversorgung, GRV, Landwirte, berufsständische Versorgungswerke, KSK\n2. <b>Betriebliche Zusatzsysteme</b>: Betriebsrente, Zusatzversorgung öff. Dienst\n3. <b>Individuelle Vorsorge</b>: Riester, Lebensversicherung, Sparen\n4. <b>Grundsicherung im Alter und bei Erwerbsminderung</b> (für alle)","b"],
+["18 & 19","Welche drei Kriterien berücksichtigt der Human Development Index?","<b>Bruttonationaleinkommen pro Kopf</b>, <b>Lebenserwartung</b>, <b>Bildung</b> (Schuljahre)."],
+["18 & 19","Was versteht man unter relativer Armut?","So geringes Einkommen und Mittel, dass einem ein <b>Lebensstandard verwehrt</b> wird, der in der eigenen Gesellschaft <b>als annehmbar gilt</b> (EU). Bezieht sich auf soziale Ungleichheit."],
+["18 & 19","An welchem Einkommen misst man relative Armut?","Am <b>Haushaltsnettoäquivalenzeinkommen</b>: unter <b>60 % des Medians</b> = armutsgefährdet.\n2023: Median 2.296 € → Schwelle 1.378 €."],
+["18 & 19","Wie berechnet man das Nettoäquivalenzeinkommen?","<b>Haushaltsnettoeinkommen ÷ Summe der Bedarfsgewichte</b>\n1,0 erste erwachsene Person · 0,5 weitere ab 14 J. · 0,3 jüngere\nBsp. Familie, 2 Kinder < 14, 4.000 €: 4.000 ÷ 2,3 = 1.739 €"],
+["18 & 19","Was versteht man unter einem Medianeinkommen?","Nicht wörtlich definiert; aus dem Schaubild:\nDas <b>mittlere Einkommen</b>, wenn alle der Größe nach geordnet sind – <b>50 % darunter, 50 % darüber</b>. Liegt zwischen Modus und Mittelwert.","w"],
+["18 & 19","Zu welcher Paradoxie kann es bei der Messung relativer Armut kommen?","Relative Armut ist ein Ungleichheitsmaß:\n• absolut ärmere, gleichere Gesellschaften haben <b>weniger relative Armut</b>\n• allgemeiner Wohlstandsanstieg (alle +10 %) senkt absolute, <b>nicht relative Armut</b>\nNur Umverteilung senkt relative Armut."],
+["18 & 19","Schaubild: Rechtsschiefe Einkommensverteilung – warum der Mittelwert begrenzt aussagekräftig ist","Kurve mit Gipfel links, langem Ausläufer nach rechts. Von links: <b>Modus – Median – Mittelwert</b>.\nViele niedrige/mittlere, wenige sehr hohe Einkommen. Die hohen ziehen den <b>Mittelwert nach oben</b> → überschätzt das typische Einkommen.\nDeshalb ist der <b>Median</b> aussagekräftiger (Armutsgrenze: 60 % des Medians).","b"],
+["20 & 21","Was versteht man unter Erwerbspersonen?","<b>Erwerbstätige + Erwerbslose</b> (ILO). Alle anderen sind Nichterwerbspersonen."],
+["20 & 21","Wie definiert die Bundesagentur für Arbeit Arbeitslosigkeit?","Alle Erwerbslosen, die <b>bei der BA arbeitslos gemeldet</b> sind; geringfügige Beschäftigung (< 15 Std.) erlaubt."],
+["20 & 21","Was versteht man unter Arbeitsangebot?","Das <b>Erwerbspersonenpotenzial</b>: Erwerbstätige + Beschäftigungslose (registrierte Arbeitslose + stille Reserve), 2024: 48,6 Mio.\nArbeitsnachfrage = besetzte + unbesetzte Stellen.\n<em>Aus dem Schaubild „Deutscher Arbeitsmarkt 2024“.</em>"],
+["20 & 21","Welche Art der Arbeitslosigkeit wird von konjunktureller Arbeitslosigkeit abgegrenzt?","Die <b>strukturelle Arbeitslosigkeit</b>."],
+["20 & 21","Was versteht man unter klassischer Arbeitslosigkeit?","Auf der Folie nur genannt („klassische oder keynesianische“).\n<em>Lückenfüller: Arbeitslosigkeit durch zu hohe Löhne (über dem Gleichgewichtslohn); keynesianische = zu geringe Nachfrage.</em>","w"],
+["20 & 21","Schaubild: Mismatch-Arbeitslosigkeit vs. gesamtwirtschaftliche Arbeitslosigkeit","<b>Beveridgekurve:</b> Vakanzquote (y) über Arbeitslosenquote (x), fallende Kurve, 45°-Linie (Stellen = Arbeitslose); oben links Boom, unten rechts Rezession.\n<b>Gesamtwirtschaftlich</b>: Bewegung entlang der Kurve; in der Rezession mehr Arbeitslose als Stellen.\n<b>Mismatch</b>: Arbeitslose und offene Stellen gleichzeitig, passen nicht zusammen (räumlich, zeitlich, qualifikatorisch, beruflich) → Kurve verschiebt sich nach außen.","b"],
+["22","Welche Leistungen wurden zum Bürgergeld zusammengefasst?","<b>Arbeitslosengeld II</b> und <b>Sozialgeld</b> (seit 2023; ab Juli 2026 „Neue Grundsicherung“)."],
+["22","Wodurch werden die Regelbedarfe der Grundsicherung bestimmt?","Durch <b>Regelsätze</b> (Regelbedarfsstufen), <b>Mietübernahme</b> und <b>Mehrbedarfszuschläge</b> – auf Basis von <b>Bedarfsgemeinschaften</b>."],
+["22","Was versteht man unter Subsidiarität?","Öffentliche Fürsorge nur, wenn <b>andere Hilfe nicht möglich oder ausgeschöpft</b> ist; eigenes Einkommen und Vermögen gehen vor, Bedürftigkeit muss nachgewiesen werden."],
+["22","Was versteht man unter einem Race to the Bottom?","Nicht auf den Folien.\n<em>Lückenfüller: Unterbietungswettlauf – Staaten senken im Wettbewerb um Unternehmen Steuern, Sozial- und Umweltstandards immer weiter.</em>","w"],
+["22","Schaubild: Weshalb das Bürgergeld die Arbeitsanreize senkt","Alleinverdiener, Partner, 2 Kinder; Bruttoeinkommen (x) gegen verfügbares Einkommen (y).\nIm Bürgergeld-Bereich (bis ca. 1.200 € brutto) steigt das verfügbare Einkommen <b>kaum</b>, danach Kinderzuschlag + Wohngeld.\nFreibetrag nur <b>100 €</b>; darüber bleiben pro Euro nur <b>10–30 Cent</b>, der Rest wird vom Bürgergeld abgezogen → mehr arbeiten lohnt sich kaum.","b"],
+["23","Was versteht man unter dem Bruttoinlandsprodukt?","<b>Gesamtwert der im Inland in einem bestimmten Zeitraum erwirtschafteten Waren und Dienstleistungen.</b>"],
+["23","Wie definiert sich die Sozialleistungsquote?","<b>Anteil des Sozialbudgets am BIP</b> (Sozialbudget = Sozialausgaben der Haushalte + Ausgaben der Sozialversicherungen)."],
+["23","Wie definiert sich die Schuldenstandsquote?","<b>Staatsverschuldung in Relation zum BIP</b> (Deutschland zuletzt ca. 60 %)."],
+["23","Welches Ministerium hat den größten Einzeletat im gegenwärtigen Bundeshaushalt?","<b>Arbeit und Soziales</b>: 179,26 Mrd. € = 36,7 % (Haushalt 2025: 488,61 Mrd. €)."],
+["23","Welche Typen von Wohlfahrtsstaaten unterscheidet Esping-Andersen?","1. <b>Liberal</b>: begrenzte Leistungen, private Vorsorge, strenge Voraussetzungen\n2. <b>Konservativ-korporatistisch</b>: erhält Status- und Gruppenunterschiede, traditionelle Familie\n3. <b>Sozialdemokratisch</b>: universelle Leistungen, hohe Standards, gleiche Rechte"]
+];
+const IMG={"Colemans Badewanne":"coleman","Driving Game":"driving","Änderung der Präferenzen":"praeferenzen","sozialer Produktionsfunktionen":"produktionsfunktionen","Zwiebelmodell":"zwiebel","Bourdieu":"bourdieu","Humankapitaltheorie":"becker","fünf Säulen":"saeulen","vier Schichten":"alterssicherung","Rechtsschiefe":"rechtsschief","Mismatch-Arbeitslosigkeit":"beveridge","Arbeitsanreize":"buergergeld"};
+const imgFor=q=>{if(!q.startsWith('Schaubild'))return '';for(const k in IMG)if(q.includes(k))return IMG[k]+'.jpg';return ''};
+const cards=C.map((c,i)=>({id:'c'+i,s:c[0],q:c[1],a:c[2],w:(c[3]||'').includes('w'),b:(c[3]||'').includes('b'),img:imgFor(c[1])}));
+const KEY='m3-karten-v1';
+let known={};try{known=JSON.parse(localStorage.getItem(KEY)||'{}')}catch(e){}
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(known))}catch(e){}};
+const $=id=>document.getElementById(id);
+const deck=$('deck'),fs=$('fs'),onlyOpen=$('onlyOpen');
+const sets=[...new Set(cards.map(c=>c.s))];
+fs.innerHTML='<option value="">Alle Foliensätze</option><option value="b">Nur Schaubilder</option>'+sets.map(s=>'<option value="'+s+'">Foliensatz '+s+'</option>').join('');
+let list=[],cur=0;
+const fmt=t=>t.split('\n').map(l=>'<p>'+l+'</p>').join('');
+function build(order){
+  const f=fs.value,oo=onlyOpen.getAttribute('aria-pressed')==='true';
+  list=order||cards.filter(c=>(!f||(f==='b'?c.b:c.s===f))&&(!oo||!known[c.id]));
+  if(!list.length){deck.innerHTML='<div class="empty"><div><p style="font-size:22px;font-weight:800;margin:0 0 8px">Alles gekonnt 🎉</p><p style="margin:0">Schalte „Nur offene“ aus oder wähle einen anderen Foliensatz.</p></div></div>';cur=0;stat();return}
+  deck.innerHTML=list.map((c,i)=>{
+    const tags=(c.b?'<span class="tag b">Schaubild</span> ':'')+(c.w?'<span class="tag w">⚠ nicht auf Folien</span> ':'')+(known[c.id]?'<span class="tag k">gekonnt</span>':'');
+    return '<section class="slot"><div class="card" data-i="'+i+'" role="button" tabindex="0" aria-label="Karte umdrehen">'+
+      '<div class="face front"><div class="head"><span>Foliensatz '+c.s+'</span><span>'+tags+'</span></div><div class="body"><p class="q">'+c.q+'</p></div><div class="hint">Antippen zum Umdrehen</div></div>'+
+      '<div class="face back"><div class="head"><span>Antwort · Foliensatz '+c.s+'</span><span>'+tags+'</span></div><div class="body">'+(c.img?'<figure class="pic"><img src="'+c.img+'" alt="Schaubild aus der Vorlesung" loading="lazy"><figcaption>Folie aus der Vorlesung · antippen zum Vergrößern</figcaption></figure>':'')+'<div class="a">'+fmt(c.a)+'</div></div></div>'+
+      '</div></section>'}).join('');
+  cur=0;deck.scrollLeft=0;stat();
+}
+function stat(){
+  const n=list.length,k=cards.filter(c=>known[c.id]).length;
+  $('pos').textContent=n?(cur+1)+' / '+n:'0 / 0';
+  $('known').textContent=k+' von '+cards.length+' gekonnt';
+  $('fill').style.width=(k/cards.length*100)+'%';
+}
+function go(i){
+  if(!list.length)return;
+  cur=Math.max(0,Math.min(list.length-1,i));
+  deck.children[cur].scrollIntoView({behavior:'smooth',inline:'center',block:'nearest'});
+  stat();
+}
+let t;deck.addEventListener('scroll',()=>{clearTimeout(t);t=setTimeout(()=>{const w=deck.clientWidth;if(!w)return;const i=Math.round(deck.scrollLeft/w);if(i!==cur){const old=deck.querySelector('.card.flip');if(old)old.classList.remove('flip');cur=i;stat()}},80)});
+const zoom=$('zoom');
+deck.addEventListener('click',e=>{if(e.target.matches('.pic img')){zoom.querySelector('img').src=e.target.src;zoom.hidden=false;return}const c=e.target.closest('.card');if(c)c.classList.toggle('flip')});
+zoom.addEventListener('click',()=>{zoom.hidden=true});
+document.addEventListener('keydown',e=>{if(e.key==='Escape')zoom.hidden=true});
+deck.addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&e.target.classList.contains('card')){e.preventDefault();e.target.classList.toggle('flip')}});
+$('prev').onclick=()=>go(cur-1);
+$('next').onclick=()=>go(cur+1);
+function mark(v){
+  const c=list[cur];if(!c)return;
+  if(v)known[c.id]=1;else delete known[c.id];save();
+  const tagBox=deck.children[cur].querySelectorAll('.head span:last-child');
+  tagBox.forEach(s=>{const k=s.querySelector('.tag.k');if(v&&!k)s.insertAdjacentHTML('beforeend','<span class="tag k">gekonnt</span>');if(!v&&k)k.remove()});
+  stat();setTimeout(()=>go(cur+1),150);
+}
+$('got').onclick=()=>mark(true);
+$('again').onclick=()=>mark(false);
+fs.onchange=()=>build();
+onlyOpen.onclick=()=>{onlyOpen.setAttribute('aria-pressed',onlyOpen.getAttribute('aria-pressed')==='true'?'false':'true');build()};
+$('mix').onclick=()=>{build();const a=list.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}build(a)};
+document.addEventListener('keydown',e=>{if(e.target.tagName==='SELECT')return;if(e.key==='ArrowRight')go(cur+1);if(e.key==='ArrowLeft')go(cur-1)});
+build();
+}
+</script>
+<script>if('serviceWorker' in navigator){addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}))}</script>
+</body>
+</html>
